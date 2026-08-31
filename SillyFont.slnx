@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="External/SillyUtil/SillyUtil/SillyUtil.csproj" />
+  <Project Path="SillyFont/SillyFont.csproj" />
+  <Project Path="Test/Test.csproj" />
+</Solution>

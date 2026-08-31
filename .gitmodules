@@ -1,0 +1,3 @@
+[submodule "External/SillyUtil"]
+	path = External/SillyUtil
+	url = https://github.com/AdrUlb/SillyUtil.git
