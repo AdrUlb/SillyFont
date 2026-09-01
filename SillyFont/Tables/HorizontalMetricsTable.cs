@@ -1,24 +1,27 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using SillyUtil;
 using SillyUtil.Extensions;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
 internal readonly record struct HorizontalMetricsTable(IReadOnlyList<HorizontalMetric> Entries)
 {
-	internal static HorizontalMetricsTable Parse(Stream stream, MaximumParametersTable maximumParameters, HorizontalHeaderTable horizontalHeader)
+	public static uint Tag { get; } = BinaryPrimitives.ReadUInt32BigEndian("hmtx"u8);
+
+	internal static HorizontalMetricsTable Parse(Stream stream, MaximumProfileTable maximumProfile, HorizontalHeaderTable horizontalHeader)
 	{
-		if (horizontalHeader.NumOfLongHorMetrics < 1 || horizontalHeader.NumOfLongHorMetrics > maximumParameters.NumGlyphs)
+		if (horizontalHeader.NumOfLongHorMetrics < 1 || horizontalHeader.NumOfLongHorMetrics > maximumProfile.NumGlyphs)
 			throw new InvalidDataException("Invalid number of long horizontal metrics.");
 
-		var entries = GC.AllocateUninitializedArray<HorizontalMetric>(maximumParameters.NumGlyphs);
+		var entries = GC.AllocateUninitializedArray<HorizontalMetric>(maximumProfile.NumGlyphs);
 
 		ushort advanceWidth = 0;
 
 		using var buffer = ArrayPool<byte>.Shared.Lease(
 			horizontalHeader.NumOfLongHorMetrics * Marshal.SizeOf<HorizontalMetric>() +
-			(maximumParameters.NumGlyphs - horizontalHeader.NumOfLongHorMetrics) * sizeof(short)
+			(maximumProfile.NumGlyphs - horizontalHeader.NumOfLongHorMetrics) * sizeof(short)
 		);
 
 		stream.ReadExactly(buffer.Span);
@@ -32,7 +35,7 @@ internal readonly record struct HorizontalMetricsTable(IReadOnlyList<HorizontalM
 			entries[i] = new(advanceWidth, leftSideBearing);
 		}
 
-		for (var i = horizontalHeader.NumOfLongHorMetrics; i < maximumParameters.NumGlyphs; i++)
+		for (var i = horizontalHeader.NumOfLongHorMetrics; i < maximumProfile.NumGlyphs; i++)
 		{
 			var leftSideBearing = reader.ReadInt16BigEndian();
 			entries[i] = new(advanceWidth, leftSideBearing);

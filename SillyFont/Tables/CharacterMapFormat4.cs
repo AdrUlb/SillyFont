@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SillyUtil;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
 internal sealed class CharacterMapFormat4 : ICharacterMapFormat<CharacterMapFormat4>
 {

@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 using SillyUtil;
 using SillyUtil.Extensions;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
 internal enum FontDirectionHint : short
 {
@@ -16,11 +16,12 @@ internal enum FontDirectionHint : short
 
 internal enum IndexToLocFormat : short
 {
+	// NOTE: Should another format be added here, make sure to add a case for it in IndexToLocationTable.cs
 	Short = 0,
 	Long = 1
 }
 
-internal readonly record struct HeaderTable(
+internal readonly record struct FontHeaderTable(
 	Fixed32 FontRevision,
 	bool BaselineAtY0,
 	bool LeftSidebearingAtX0,
@@ -59,14 +60,16 @@ internal readonly record struct HeaderTable(
 	IndexToLocFormat IndexToLocFormat
 )
 {
+	public static uint Tag { get; } = BinaryPrimitives.ReadUInt32BigEndian("head"u8);
+
 	private static readonly DateTime _longDateTimeEpoch = new DateTime(1904, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-	internal static HeaderTable Parse(Stream stream)
+	internal static FontHeaderTable Parse(Stream stream)
 	{
 		var version = Fixed32.FromRaw(stream.ReadInt32BigEndian());
 
 		if (version != Fixed32.FromRaw(0x00010000)) // Version 1.0
-			throw new NotSupportedException("Unsupported version in 'head' table.");
+			throw new NotSupportedException("Unsupported version in Font Header Table.");
 
 		using var buffer = ArrayPool<byte>.Shared.Lease(50, false);
 		stream.ReadExactly(buffer.Span);

@@ -1,17 +1,17 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 using SillyUtil;
 using SillyUtil.Extensions;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
 internal readonly record struct TableRecord(uint Checksum, uint Offset, uint Length);
 
 internal sealed class TableDirectory : IDisposable
 {
-	private FrozenDictionary<string, TableRecord> _records { get; }
+	private FrozenDictionary<uint, TableRecord> _records { get; }
 	private readonly Stream _stream;
 
 	public uint ScalerType { get; }
@@ -38,7 +38,7 @@ internal sealed class TableDirectory : IDisposable
 
 		fontLength = 0L;
 
-		var records = new Dictionary<string, TableRecord>();
+		var records = new Dictionary<uint, TableRecord>();
 
 		using (var buffer = ArrayPool<byte>.Shared.Lease(16 * numTables))
 		{
@@ -47,7 +47,7 @@ internal sealed class TableDirectory : IDisposable
 
 			for (var i = 0; i < numTables; i++)
 			{
-				var tag = Encoding.ASCII.GetString(reader.ReadBytes(4));
+				var tag = reader.ReadUInt32BigEndian();
 				var checksum = reader.ReadUInt32BigEndian();
 				var offset = reader.ReadUInt32BigEndian();
 				var length = reader.ReadUInt32BigEndian();
@@ -68,9 +68,9 @@ internal sealed class TableDirectory : IDisposable
 		_stream.Dispose();
 	}
 
-	internal bool TryCreateTableStream(string name, [MaybeNullWhen(false)] out Stream tableStream)
+	internal bool TryCreateTableStream(uint tag, [MaybeNullWhen(false)] out Stream tableStream)
 	{
-		if (!_records.TryGetValue(name, out var record))
+		if (!_records.TryGetValue(tag, out var record))
 		{
 			tableStream = null;
 			return false;
@@ -80,9 +80,9 @@ internal sealed class TableDirectory : IDisposable
 		return true;
 	}
 
-	internal Stream CreateTableStream(string name) => TryCreateTableStream(name, out var headStream)
+	internal Stream CreateTableStream(uint tag) => TryCreateTableStream(tag, out var headStream)
 		? headStream
-		: throw new InvalidDataException($"TrueType Font does not contain a '{name}' table.");
+		: throw new InvalidDataException($"TrueType Font does not contain a '{tag}' table.");
 
 	public void ValidateChecksums()
 	{
@@ -100,7 +100,7 @@ internal sealed class TableDirectory : IDisposable
 
 			// The GENIUSES at Apple decided to stick a field used for the whole-file-checksum in the 'head' table
 			//  instead of the global file header where it actually belongs so we need this hack
-			if (tag == "head")
+			if (tag == BinaryPrimitives.ReadUInt32BigEndian("head"u8))
 			{
 				_stream.Position = offset + 8;
 				calculatedChecksum -= _stream.ReadUInt32BigEndian();

@@ -1,10 +1,11 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using SillyUtil;
 using SillyUtil.Extensions;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
-internal readonly record struct MaximumParametersTable(
+internal readonly record struct MaximumProfileTable(
 	ushort NumGlyphs,
 	ushort MaxPoints,
 	ushort MaxContours,
@@ -21,12 +22,14 @@ internal readonly record struct MaximumParametersTable(
 	ushort MaxComponentDepth
 )
 {
-	internal static MaximumParametersTable Parse(Stream stream)
+	public static uint Tag { get; } = BinaryPrimitives.ReadUInt32BigEndian("maxp"u8);
+
+	internal static MaximumProfileTable Parse(Stream stream)
 	{
 		var version = Fixed32.FromRaw(stream.ReadInt32BigEndian());
 
 		if (version != Fixed32.FromRaw(0x00010000)) // Version 1.0
-			throw new NotSupportedException("Unsupported version in maximum parameters table.");
+			throw new NotSupportedException("Unsupported version in Maximum Profiles Table.");
 
 		using var buffer = ArrayPool<byte>.Shared.Lease(14 * sizeof(ushort));
 		stream.ReadExactly(buffer.Span);

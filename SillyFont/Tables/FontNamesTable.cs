@@ -4,9 +4,9 @@ using System.Text;
 using SillyUtil.Extensions;
 using ZLinq;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
-internal readonly record struct NamesTable(
+internal readonly record struct FontNamesTable(
 	string? Copyright,
 	string? Family,
 	string? Subfamily,
@@ -31,6 +31,8 @@ internal readonly record struct NamesTable(
 	string? VariantsPostScriptNamePrefix
 )
 {
+	public static uint Tag { get; } = BinaryPrimitives.ReadUInt32BigEndian("name"u8);
+
 	private enum PlatformId : ushort
 	{
 		Unicode = 0,
@@ -61,7 +63,7 @@ internal readonly record struct NamesTable(
 
 	private readonly record struct NameRecord(PlatformId PlatformId, ushort PlatformSpecificId, ushort LanguageId, ushort NameId, ushort Length, ushort Offset);
 
-	internal static NamesTable Parse(Stream stream)
+	internal static FontNamesTable Parse(Stream stream)
 	{
 		Span<byte> header = stackalloc byte[6];
 		stream.ReadExactly(header);
@@ -71,7 +73,7 @@ internal readonly record struct NamesTable(
 		var stringOffset = BinaryPrimitives.ReadUInt16BigEndian(header[4..]);
 
 		if (format is not (0 or 1))
-			throw new NotSupportedException("Unsupported format in names table.");
+			throw new NotSupportedException("Unsupported format in Font Names Table.");
 
 		var namesBufferLength = 0;
 

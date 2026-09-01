@@ -1,14 +1,17 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SillyUtil;
 using SillyUtil.Extensions;
 using ZLinq;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
-internal sealed class CharacterMapTable
+internal sealed class CharacterToGlyphMappingTable
 {
+	public static uint Tag { get; } = BinaryPrimitives.ReadUInt32BigEndian("cmap"u8);
+
 	private enum PlatformId : ushort
 	{
 		Unicode = 0,
@@ -55,7 +58,7 @@ internal sealed class CharacterMapTable
 	private readonly ICharacterMapFormat _format;
 	private readonly QuickLookupTable _quickLookupTable;
 
-	private CharacterMapTable(ICharacterMapFormat format)
+	private CharacterToGlyphMappingTable(ICharacterMapFormat format)
 	{
 		_format = format;
 
@@ -68,12 +71,12 @@ internal sealed class CharacterMapTable
 		? _quickLookupTable.GetUnsafe(codepoint)
 		: _format.GetGlyphIndexForCodepoint(codepoint);
 
-	internal static CharacterMapTable Parse(Stream stream)
+	internal static CharacterToGlyphMappingTable Parse(Stream stream)
 	{
 		var version = stream.ReadUInt16BigEndian();
 
 		if (version != 0)
-			throw new NotSupportedException("Unsupported version in character map table.");
+			throw new NotSupportedException("Unsupported version in Character to Glyph Mapping Table.");
 
 		var count = stream.ReadUInt16BigEndian();
 

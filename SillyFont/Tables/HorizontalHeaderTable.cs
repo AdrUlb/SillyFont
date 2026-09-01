@@ -1,8 +1,9 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using SillyUtil;
 using SillyUtil.Extensions;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
 internal readonly record struct HorizontalHeaderTable(
 	short Ascent,
@@ -18,12 +19,14 @@ internal readonly record struct HorizontalHeaderTable(
 	ushort NumOfLongHorMetrics
 )
 {
+	public static uint Tag { get; } = BinaryPrimitives.ReadUInt32BigEndian("hhea"u8);
+
 	internal static HorizontalHeaderTable Parse(Stream stream)
 	{
 		var version = Fixed32.FromRaw(stream.ReadInt32BigEndian());
 
 		if (version != Fixed32.FromRaw(0x00010000)) // Version 1.0
-			throw new NotSupportedException("Unsupported version in horizontal header table.");
+			throw new NotSupportedException("Unsupported version in Horizontal Header Table.");
 
 		using var buffer = ArrayPool<byte>.Shared.Lease(16 * sizeof(ushort));
 		stream.ReadExactly(buffer.Span);

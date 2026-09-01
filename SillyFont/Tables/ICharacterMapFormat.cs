@@ -1,6 +1,6 @@
 using SillyUtil;
 
-namespace SillyFont;
+namespace SillyFont.Tables;
 
 internal interface ICharacterMapFormat
 {

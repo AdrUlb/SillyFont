@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using SillyFont.Tables;
 using SillyUtil.Extensions;
 
 namespace SillyFont;
@@ -11,26 +13,38 @@ public sealed class Font
 	public FontMetrics Metrics { get; }
 
 	private readonly IReadOnlyList<HorizontalMetric> _horizontalMetrics;
-	private readonly CharacterMapTable _characterMap;
+	private readonly CharacterToGlyphMappingTable _characterToGlyphMappingTable;
+	private readonly IReadOnlyList<uint> _glyphOffsetsById;
 
-	private Font(HeaderTable header, NamesTable names, HorizontalHeaderTable horizontalHeader, HorizontalMetricsTable horizontalMetrics, CharacterMapTable characterMap)
+	private Font(
+		FontHeaderTable fontHeaderTable,
+		FontNamesTable fontNamesTable,
+		MaximumProfileTable maximumProfileTable,
+		HorizontalHeaderTable horizontalHeaderTable,
+		HorizontalMetricsTable horizontalMetricsTable,
+		CharacterToGlyphMappingTable characterToGlyphMappingTable,
+		GlyphDataLocationTable glyphDataLocation,
+		GlyphOutlineTable glyphOutline
+	)
+
 	{
-		Names = names.ToNames();
+		Names = fontNamesTable.ToNames();
 
 		Metrics = new(
-			Ascent: horizontalHeader.Ascent,
-			Descent: horizontalHeader.Descent,
-			LineGap: horizontalHeader.LineGap,
-			MaxAdvanceWidth: horizontalHeader.AdvanceWidthMax
+			Ascent: horizontalHeaderTable.Ascent,
+			Descent: horizontalHeaderTable.Descent,
+			LineGap: horizontalHeaderTable.LineGap,
+			MaxAdvanceWidth: horizontalHeaderTable.AdvanceWidthMax
 		);
 
-		_horizontalMetrics = horizontalMetrics.Entries;
-		_characterMap = characterMap;
+		_horizontalMetrics = horizontalMetricsTable.Entries;
+		_characterToGlyphMappingTable = characterToGlyphMappingTable;
+		_glyphOffsetsById = glyphDataLocation.Offsets;
 	}
 
 	public uint GetGlyphIndex(uint codepoint)
 	{
-		return _characterMap.GetGlyphIndexForCodepoint(codepoint);
+		return _characterToGlyphMappingTable.GetGlyphIndexForCodepoint(codepoint);
 	}
 
 	public static Font FromStream(Stream stream)
@@ -45,11 +59,14 @@ public sealed class Font
 		var fontStream = stream.SubStream(fontStart, stream.Length - fontStart);
 		long fontLength;
 
-		HeaderTable header;
-		NamesTable names;
-		HorizontalHeaderTable horizontalHeader;
-		HorizontalMetricsTable horizontalMetrics;
-		CharacterMapTable characterMap;
+		FontHeaderTable fontHeaderTable;
+		FontNamesTable fontNamesTable;
+		MaximumProfileTable maximumProfileTable;
+		HorizontalHeaderTable horizontalHeaderTable;
+		HorizontalMetricsTable horizontalMetricsTable;
+		CharacterToGlyphMappingTable characterToGlyphMappingTable;
+		GlyphDataLocationTable glyphDataLocationTable;
+		GlyphOutlineTable glyphOutlineTable;
 
 		using (var tableDirectory = new TableDirectory(fontStream, out fontLength))
 		{
@@ -60,31 +77,43 @@ public sealed class Font
 			if (!isTrueType)
 				throw new NotSupportedException("Font is not a TrueType Font.");
 
-			using var headStream = tableDirectory.CreateTableStream("head");
-			header = HeaderTable.Parse(headStream);
+			using (var s = tableDirectory.CreateTableStream(FontHeaderTable.Tag))
+				fontHeaderTable = FontHeaderTable.Parse(s);
 
-			using var nameStream = tableDirectory.CreateTableStream("name");
-			names = NamesTable.Parse(nameStream);
+			using (var s = tableDirectory.CreateTableStream(FontNamesTable.Tag))
+				fontNamesTable = FontNamesTable.Parse(s);
 
-			using var maxpStream = tableDirectory.CreateTableStream("maxp");
-			var maximumParameters = MaximumParametersTable.Parse(maxpStream);
+			using (var s = tableDirectory.CreateTableStream(MaximumProfileTable.Tag))
+				maximumProfileTable = MaximumProfileTable.Parse(s);
 
-			using var hheaStream = tableDirectory.CreateTableStream("hhea");
-			horizontalHeader = HorizontalHeaderTable.Parse(hheaStream);
+			using (var s = tableDirectory.CreateTableStream(HorizontalHeaderTable.Tag))
+				horizontalHeaderTable = HorizontalHeaderTable.Parse(s);
 
-			using var hmtxStream = tableDirectory.CreateTableStream("hmtx");
-			horizontalMetrics = HorizontalMetricsTable.Parse(hmtxStream, maximumParameters, horizontalHeader);
+			using (var s = tableDirectory.CreateTableStream(HorizontalMetricsTable.Tag))
+				horizontalMetricsTable = HorizontalMetricsTable.Parse(s, maximumProfileTable, horizontalHeaderTable);
 
-			using var cmapStream = tableDirectory.CreateTableStream("cmap");
-			characterMap = CharacterMapTable.Parse(cmapStream);
+			using (var s = tableDirectory.CreateTableStream(CharacterToGlyphMappingTable.Tag))
+				characterToGlyphMappingTable = CharacterToGlyphMappingTable.Parse(s);
 
-			using var locaStream = tableDirectory.CreateTableStream("loca");
-			using var glyfStream = tableDirectory.CreateTableStream("glyf");
+			using (var s = tableDirectory.CreateTableStream(GlyphDataLocationTable.Tag))
+				glyphDataLocationTable = GlyphDataLocationTable.Parse(s, fontHeaderTable, maximumProfileTable);
 
+			using (var s = tableDirectory.CreateTableStream(GlyphOutlineTable.Tag))
+				glyphOutlineTable = GlyphOutlineTable.Parse(s);
 		}
 
 		stream.Position = fontStart + fontLength;
-		return new(header, names, horizontalHeader, horizontalMetrics, characterMap);
+
+		return new(
+			fontHeaderTable,
+			fontNamesTable,
+			maximumProfileTable,
+			horizontalHeaderTable,
+			horizontalMetricsTable,
+			characterToGlyphMappingTable,
+			glyphDataLocationTable,
+			glyphOutlineTable
+		);
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
